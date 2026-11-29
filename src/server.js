@@ -38,6 +38,8 @@ const {
   buildInvoiceHtml
 } = require('./services/pdfService');
 
+const { cleanupImage } = require('./services/imageCleanupService');
+
 const app = express();
 const port = Number(process.env.PORT || 5000);
 const enquiryRecipient = process.env.MAIL_TO || 'yogteck@gmail.com';
@@ -107,7 +109,8 @@ app.use(cors({
 }));
 
 app.options('*', cors());
-app.use(express.json({ limit: '50kb' }));
+app.use(express.json({ limit: '25mb' }));
+app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 
 function requireEnv(name) {
   const value = process.env[name];
@@ -733,6 +736,47 @@ app.get('/api/enquiries/export', (req, res) => {
       }
     }
   });
+});
+
+// ============================================================================
+// AI TOOLS API ENDPOINTS
+// ============================================================================
+app.get('/api/tools', (req, res) => {
+  res.json({
+    success: true,
+    tools: [
+      {
+        id: 'image-cleanup',
+        name: 'AI Image Cleanup',
+        status: 'active',
+        endpoint: '/api/tools/image-cleanup'
+      }
+    ]
+  });
+});
+
+app.post('/api/tools/image-cleanup', async (req, res) => {
+  try {
+    const { image, mask, options } = req.body || {};
+    if (!image) {
+      res.status(400).json({
+        success: false,
+        error: 'Validation Error',
+        message: 'The "image" field (base64 data URL or string) is required.'
+      });
+      return;
+    }
+
+    const result = await cleanupImage({ image, mask, options: options || {} });
+    res.json(result);
+  } catch (err) {
+    console.error('[AI Tool API Error]', err);
+    res.status(500).json({
+      success: false,
+      error: 'Processing Error',
+      message: err.message || 'An error occurred during AI image cleanup.'
+    });
+  }
 });
 
 // Redirect Analytics Storage
